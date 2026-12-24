@@ -46,3 +46,6 @@ button {
   background: #f97316;
   color: white;
 }
+nextjs-portal {
+  display: none !important;
+}

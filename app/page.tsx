@@ -1,5 +1,11 @@
 
-const movies = [
+"use client";
+
+import { useState, type FormEvent } from "react";
+import MovieCard from "@/components/MovieCard";
+import type { Movie } from "@/lib/omdb";
+
+const featuredMovies = [
   {
     id: 1,
     title: "Interstellar",
@@ -39,6 +45,59 @@ const movies = [
 ];
 
 export default function Home() {
+  const [query, setQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<Movie[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!query.trim()) {
+      setError("Please enter a movie name.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError("");
+      setHasSearched(true);
+
+      const response = await fetch(
+        `/api/movies?q=${encodeURIComponent(query.trim())}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Something went wrong.");
+      }
+
+      setSearchResults(data.movies || []);
+
+      if (!data.movies?.length) {
+        setError("No movies found. Try another movie name.");
+      }
+    } catch (err) {
+      setSearchResults([]);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to search movies. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function showFeaturedMovies() {
+    setQuery("");
+    setSearchResults([]);
+    setHasSearched(false);
+    setError("");
+  }
+
   return (
     <main className="min-h-screen bg-[#100F18] text-white">
 
@@ -62,90 +121,102 @@ export default function Home() {
         </p>
 
         {/* Search Bar */}
-        <div className="mx-auto mt-10 flex max-w-xl items-center gap-3 rounded-xl border border-white/10 bg-gray-900 p-2">
-
+        <form
+          onSubmit={handleSearch}
+          className="mx-auto mt-10 flex max-w-xl items-center gap-3 rounded-xl border border-white/10 bg-gray-900 p-2"
+        >
           <input
             type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
             placeholder="Search for movies..."
             aria-label="Search for movies"
-            disabled
             className="min-w-0 flex-1 bg-transparent px-4 py-3 text-white outline-none placeholder:text-gray-500"
           />
 
           <button
-            type="button"
-            disabled
-            className="rounded-lg bg-red-600 px-6 py-3 font-semibold text-white opacity-70"
+            type="submit"
+            disabled={loading}
+            className="rounded-lg bg-red-600 px-6 py-3 font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Search
+            {loading ? "Searching..." : "Search"}
           </button>
-
-        </div>
+        </form>
 
         <p className="mt-3 text-xs text-gray-500">
-          Movie search will be enabled when we integrate TMDB.
+          Search movies powered by OMDb.
         </p>
+
+        {error && (
+          <p className="mt-4 text-sm text-red-400" role="status">
+            {error}
+          </p>
+        )}
 
       </section>
 
-      {/* Popular Movies */}
+      {/* Movies Section */}
       <section className="mx-auto max-w-7xl px-6 pb-24">
 
         <div className="mb-8 flex items-center justify-between">
           <div>
             <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-red-500">
-              Handpicked for you
+              {hasSearched ? "Your search" : "Handpicked for you"}
             </p>
 
             <h2 className="text-3xl font-bold">
-              Popular Movies
+              {hasSearched ? "Search Results" : "Popular Movies"}
             </h2>
           </div>
-        </div>
 
-        {/* Movie Grid */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-
-          {movies.map((movie) => (
-            <div
-              key={movie.id}
-              className="group overflow-hidden rounded-xl border border-white/10 bg-gray-900 transition duration-300 hover:-translate-y-2 hover:border-red-500/50"
+          {hasSearched && (
+            <button
+              type="button"
+              onClick={showFeaturedMovies}
+              className="text-sm font-semibold text-red-500 transition hover:text-red-400"
             >
-
-              {/* Poster Placeholder */}
-              <div
-                className={`flex aspect-2/3 items-center justify-center bg-linear-to-br ${movie.color}`}
-              >
-                <span className="text-8xl transition duration-300 group-hover:scale-110">
-                  {movie.emoji}
-                </span>
-              </div>
-
-              {/* Movie Information */}
-              <div className="p-4">
-
-               <h3 className="truncate text-lg font-bold text-white">
-                  {movie.title}
-                </h3>
-
-                <div className="mt-2 flex items-center justify-between text-sm text-gray-400">
-                  <span>{movie.year}</span>
-                  <span>{movie.genre}</span>
-                </div>
-
-                <div className="mt-4 flex items-center gap-2">
-                  <span className="text-yellow-400">★</span>
-                  <span className="font-semibold">
-                    {movie.rating}
-                  </span>
-                </div>
-
-              </div>
-
-            </div>
-          ))}
-
+              Back to Popular
+            </button>
+          )}
         </div>
+
+        {/* Search Results */}
+        {hasSearched ? (
+          searchResults.length > 0 ? (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {searchResults.map((movie) => (
+                <MovieCard
+                  key={movie.imdbID}
+                  id={movie.imdbID}
+                  title={movie.Title}
+                  year={movie.Year}
+                  poster={movie.Poster}
+                />
+              ))}
+            </div>
+          ) : (
+            !loading && (
+              <p className="py-12 text-center text-gray-400">
+                {error || "No movies found."}
+              </p>
+            )
+          )
+        ) : (
+          /* Featured Movies */
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {featuredMovies.map((movie) => (
+              <MovieCard
+                key={movie.id}
+                title={movie.title}
+                year={movie.year}
+                rating={movie.rating}
+                genre={movie.genre}
+                color={movie.color}
+                fallbackEmoji={movie.emoji}
+              />
+            ))}
+          </div>
+        )}
 
       </section>
 
@@ -160,7 +231,7 @@ export default function Home() {
 
         <p className="mx-auto mt-4 max-w-xl text-gray-400">
           Streamline is a movie discovery platform built with
-          Next.js, TypeScript, and the TMDB API.
+          Next.js, TypeScript, and the OMDb API.
         </p>
       </section>
 
